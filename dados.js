@@ -168,6 +168,8 @@ const PRODUTOS = [
     nome: 'Kit de Natal',
     descricao: 'Kit completo: Sagrada Família em bege, árvore de Natal verde com estrela dourada, porta-velas canelado com velinha de LED e bandeja marrom. Escolha o modelo da Sagrada Família.',
     preco: 120, precoPix: 100,
+    // levando 3 kits ou mais (somando todos os modelos), cada kit sai por este preço
+    atacado: { aPartir: 3, preco: 100, precoPix: 80, obsCartao: 'até 5x sem juros' },
     opcoes: [{ nome: 'Sagrada Família', valores: [
       { nome: 'Com manjedoura', foto: 'natal-kit-2.jpg' },
       { nome: 'Em pé, com o Menino no colo', foto: 'natal-kit-1.jpg' }
