@@ -279,7 +279,7 @@ footer a{color:var(--roxo);font-weight:700}
 </aside>
 <div id="toast"></div>
 
-<script src="dados.js?v=2026112403"></script>
+<script src="dados.js?v=2026120201"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -322,10 +322,24 @@ function faixaPara(valor) { let f = null; for (const x of DP.faixas) if (valor >
 function proximaFaixa(valor) { return DP.faixas.filter(x => x.acima >= valor).sort((a, b) => a.acima - b.acima)[0] || null; }
 const entraNoPix = x => x.kit ? !!DP.valeParaKits : !!(prod(x.pid) && prod(x.pid).descontoPix);
 /* peças com preço próprio no Pix/dinheiro (precoPix): o valor muda conforme a forma de pagamento */
-const unitDe = x => x.unitPix != null && DP.formas.includes(cliente.pag || DP.formas[0] || 'Pix') ? x.unitPix : x.unit;
+/* preço por quantidade (atacado): levando N ou mais do mesmo produto, cada um sai mais barato */
+const qtdDoProduto = pid => carrinho.reduce((s, y) => s + (!y.kit && y.pid === pid ? y.qtd : 0), 0);
+const atac = x => { const p = !x.kit && prod(x.pid), a = p && p.atacado; return a && qtdDoProduto(x.pid) >= a.aPartir ? a : null; };
+const unitC = x => { const a = atac(x); return a ? a.preco : x.unit; };
+const unitP = x => { const a = atac(x); return a ? (a.precoPix ?? null) : x.unitPix; };
+const unitDe = x => unitP(x) != null && DP.formas.includes(cliente.pag || DP.formas[0] || 'Pix') ? unitP(x) : unitC(x);
+/* aviso "leve 3 ou mais" no carrinho */
+function avisoAtacado() {
+  const vistos = new Set(); let h = '';
+  for (const x of carrinho) { const p = !x.kit && prod(x.pid), a = p && p.atacado; if (!a || vistos.has(x.pid)) continue; vistos.add(x.pid);
+    const n = qtdDoProduto(x.pid), txt = `${a.precoPix != null ? `<b>${R(a.precoPix)}</b> no ${esc(formasTxt())} ou ` : ''}<b>${R(a.preco)}</b> no cartão${a.obsCartao ? ' (' + esc(a.obsCartao) + ')' : ''}`;
+    h += n >= a.aPartir ? `<div class="promo-mini">🎉 Levando ${n} unidades de ${esc(p.nome)}, cada uma sai por ${txt}.</div>`
+      : `<div class="promo-mini">✨ Levando <b>${a.aPartir}</b> ou mais unidades de ${esc(p.nome)}, cada uma sai por ${txt}. Falta${a.aPartir - n > 1 ? 'm' : ''} ${a.aPartir - n}.</div>`; }
+  return h;
+}
 function contas() {
   const sub = carrinho.reduce((s, x) => s + unitDe(x) * x.qtd, 0);
-  const base = carrinho.filter(entraNoPix).reduce((s, x) => s + x.unit * x.qtd, 0);
+  const base = carrinho.filter(entraNoPix).reduce((s, x) => s + unitC(x) * x.qtd, 0);
   const f = faixaPara(base), prox = proximaFaixa(base);
   const pag = cliente.pag || DP.formas[0] || 'Pix';
   const vale = !!f && DP.formas.includes(pag);
@@ -335,7 +349,7 @@ function contas() {
 /* "Faltam R$ X para ganhar 10%": soma o que já está no carrinho com o que está sendo montado */
 function avisoDesconto(extra = 0) {
   if (!DP.faixas.length) return '';
-  const base = carrinho.filter(entraNoPix).reduce((s, x) => s + x.unit * x.qtd, 0) + extra;
+  const base = carrinho.filter(entraNoPix).reduce((s, x) => s + unitC(x) * x.qtd, 0) + extra;
   const f = faixaPara(base), prox = proximaFaixa(base), formas = formasTxt();
   if (prox) { const falta = Math.max(0.01, Math.round((prox.acima - base) * 100) / 100);
     return `<div class="promo-mini">✨ Faltam <b>${R(falta)}</b> para você ganhar <b>${pctTxt(prox.porcento)} de desconto</b> no ${esc(formas)}.</div>`; }
@@ -359,7 +373,7 @@ function cardHtml(p) {
       <div class="pontos">${fotos.length > 8 ? `<span class="cont">${s.foto + 1}/${fotos.length}</span>` : fotos.map((_, i) => `<i class="${i === s.foto ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>
     <div class="corpo"><h3>${esc(p.nome)}</h3><p class="desc">${esc(p.descricao || '')}</p>`;
   h += kit ? (p.tipo === 'nome' ? `<div class="desc">1 letra inclusa no kit · <b>+ ${R(p.kitLetraAdicional)}</b> cada letra a mais</div>` : '')
-    : p.preco == null ? `<div class="preco consulta">Preço sob consulta</div>` : p.precoPix != null ? `<div class="preco">${R(p.precoPix)} <small>no ${esc(formasTxt())}</small></div><div class="desc">ou <b>${R(p.preco)}</b> no cartão</div>`
+    : p.preco == null ? `<div class="preco consulta">Preço sob consulta</div>` : p.precoPix != null ? `<div class="preco">${R(p.precoPix)} <small>no ${esc(formasTxt())}</small></div><div class="desc">ou <b>${R(p.preco)}</b> no cartão</div>${p.atacado ? `<div class="promo-mini">🎁 <b>Levando ${p.atacado.aPartir} ou mais:</b> ${p.atacado.precoPix != null ? `<b>${R(p.atacado.precoPix)}</b> cada no ${esc(formasTxt())} ou ` : ''}<b>${R(p.atacado.preco)}</b> no cartão${p.atacado.obsCartao ? ' (' + esc(p.atacado.obsCartao) + ')' : ''}</div>` : ''}`
     : `<div class="preco">${R(p.preco)} <small>/${esc(p.unidade || 'un.')}</small></div>`;
   const opsHtml = () => opcoesAtuais(p).map(o => {
     const sel = s.escolhas[o.nome];
@@ -652,7 +666,7 @@ function atualizarCarrinho() {
   $('#barraT').textContent = R(c.total);
   $('#itens').innerHTML = carrinho.length ? carrinho.map((x, i) => `<div class="item">${x.foto ? `<img src="fotos/${esc(x.foto)}" alt="">` : ''}
     <div class="info"><b>${x.kit ? '🎁 ' : ''}${esc(x.nome)}</b>${x.kit ? `<small>Vem: ${esc((x.inclui || []).join(', '))}</small>` + x.partes.map(pt => `<small>• ${esc(pt.nome)}${pt.detalhe ? ' — ' + esc(pt.detalhe) : ''}</small>`).join('') + `<small>${esc(contaKit(x))}</small>`
-      : `<small>${esc(x.detalhe)}</small><small>${x.consulta ? 'preço sob consulta' : `${x.letras ? `${x.letras} letras · ` : ''}${R(unitDe(x))} cada${x.unitPix != null ? (unitDe(x) === x.unitPix ? ` (no cartão: ${R(x.unit)})` : ` (no ${esc(formasTxt())}: ${R(x.unitPix)})`) : ''}`}</small>`}</div>
+      : `<small>${esc(x.detalhe)}</small><small>${x.consulta ? 'preço sob consulta' : `${x.letras ? `${x.letras} letras · ` : ''}${R(unitDe(x))} cada${unitP(x) != null ? (unitDe(x) === unitP(x) ? ` (no cartão: ${R(unitC(x))})` : ` (no ${esc(formasTxt())}: ${R(unitP(x))})`) : ''}${atac(x) ? ' · preço para ' + atac(x).aPartir + ' ou mais' : ''}`}</small>`}</div>
     <div class="lado"><div class="qtd"><button data-a="cqtd" data-i="${i}" data-d="-1" aria-label="Menos">−</button><span>${x.qtd}</span><button data-a="cqtd" data-i="${i}" data-d="1" aria-label="Mais">+</button></div>
     <b>${x.consulta ? 'a combinar' : R(unitDe(x) * x.qtd)}</b><button class="remover" data-a="remover" data-i="${i}">remover</button></div></div>`).join('')
     : `<div class="vazio-carr"><div style="font-size:3rem">🛒</div><p>Seu carrinho está vazio.<br>Escolha suas peças e toque em <b>Adicionar</b>.</p></div>`;
@@ -678,6 +692,7 @@ function atualizarResumo() {
   h += `<div class="total"><span>Total</span><span>${R(c.total)}</span></div>`;
   if (carrinho.some(x => x.consulta)) h += `<div class="promo-mini" style="background:#FFF1BF;color:#5b4300">Alguns itens têm <b>preço sob consulta</b>: o valor deles é combinado no WhatsApp e não está no total.</div>`;
   if (c.base > 0) h += avisoDesconto();
+  h += avisoAtacado();
   el.innerHTML = h;
   $('#barraT').textContent = R(c.total);
 }
@@ -694,7 +709,7 @@ function mensagem() {
       return;
     }
     m += `${i + 1}) ${x.nome}${x.detalhe ? ' — ' + x.detalhe : ''}\n`;
-    m += x.consulta ? `   ${x.qtd} × (preço sob consulta)\n` : x.letras ? `   ${x.qtd > 1 ? x.qtd + ' chaveiros × ' : ''}${x.letras} letras (caixeta + letrinha) × ${R(x.unit / x.letras)} = ${R(x.unit * x.qtd)}\n` : `   ${x.qtd} × ${R(unitDe(x))} = ${R(unitDe(x) * x.qtd)}${x.unitPix != null ? (unitDe(x) === x.unitPix ? ` (preço ${formasTxt()})` : ' (preço cartão)') : ''}\n`;
+    m += x.consulta ? `   ${x.qtd} × (preço sob consulta)\n` : x.letras ? `   ${x.qtd > 1 ? x.qtd + ' chaveiros × ' : ''}${x.letras} letras (caixeta + letrinha) × ${R(x.unit / x.letras)} = ${R(x.unit * x.qtd)}\n` : `   ${x.qtd} × ${R(unitDe(x))} = ${R(unitDe(x) * x.qtd)}${unitP(x) != null ? (unitDe(x) === unitP(x) ? ` (preço ${formasTxt()}` : ` (preço cartão${atac(x) && atac(x).obsCartao ? ', ' + atac(x).obsCartao : ''}`) + (atac(x) ? `, levando ${atac(x).aPartir} ou mais)` : ')') : ''}\n`;
   });
   m += `\nSubtotal: ${R(c.sub)}\n`;
   if (c.vale) m += `Desconto ${c.pag} (${pctTxt(c.f.porcento)} em ${R(c.base)}): − ${R(c.desc)}\n`;
